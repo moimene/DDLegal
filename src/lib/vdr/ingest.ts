@@ -136,7 +136,7 @@ async function processIngestion(jobId: string, documentId: string, versionId?: s
     // Worker Architecture v1.0: Post-chunking classification hook
     // Non-blocking: classify document after successful ingestion
     if (DD_WORKER_ENABLED && doc.project_id) {
-      runPostIngestionClassification(documentId, doc.project_id).catch(err => {
+      runPostIngestionClassification(documentId).catch(err => {
         console.error(`[ingest] Post-ingestion classification failed for ${documentId}:`, err);
       });
 
@@ -159,9 +159,9 @@ async function processIngestion(jobId: string, documentId: string, versionId?: s
  * Worker Architecture v1.0: Post-ingestion classification hook
  *
  * Triggered after successful document ingestion when DD_WORKER is enabled.
- * Runs classification (fast path) and optionally queues for full fact extraction.
+ * Runs classification (fast path).
  */
-async function runPostIngestionClassification(documentId: string, projectId: string): Promise<void> {
+async function runPostIngestionClassification(documentId: string): Promise<void> {
   try {
     // Dynamic import to avoid circular dependencies
     const { classifyDocument } = await import('@/lib/worker/document-classifier');
@@ -200,16 +200,6 @@ async function runPostIngestionClassification(documentId: string, projectId: str
 
       console.log(`[ingest] Classified document ${documentId}: ${classification.document_type} (${classification.area_codes.join(', ')}) [${classification.method}, ${(classification.confidence * 100).toFixed(0)}%]`);
     }
-
-    // Queue for full fact extraction if DD_WORKER is enabled
-    // This creates a pending entry in dd_fo_document_status for all applicable FOs
-    const { extractDocumentFacts } = await import('@/lib/worker/fact-extractor');
-
-    // Non-blocking: extract facts in background
-    extractDocumentFacts(documentId, projectId).catch(err => {
-      console.error(`[ingest] Fact extraction failed for ${documentId}:`, err);
-    });
-
   } catch (err) {
     console.error(`[ingest] Post-ingestion classification error for ${documentId}:`, err);
     // Non-critical: don't fail the ingestion if classification fails

@@ -1,10 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requirePermission } from '@/lib/auth/require-permission';
 import { semanticSearch } from '@/lib/vdr/semantic-search';
-import { getHarveyGateway } from '@/lib/harvey';
-
-const SYSTEM_PROMPT =
-  'You are a legal due diligence analyst for DD Legal. Answer questions using ONLY the provided document excerpts. If the excerpts don\'t contain enough information, say so. Always cite which document and section your answer comes from. Respond in the same language as the question.';
 
 const DEFAULT_LIMIT = 5;
 const DEFAULT_THRESHOLD = 0.65;
@@ -70,16 +66,6 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    // ── Build context for LLM ───────────────────────────────────
-    const contextBlock = chunks
-      .map(
-        (c, i) =>
-          `[Documento ${i + 1}: "${c.document_name}"${c.section_title ? ` | Seccion: ${c.section_title}` : ''}${c.page_number != null ? ` | Pag. ${c.page_number}` : ''}]\n${c.content}`,
-      )
-      .join('\n\n---\n\n');
-
-    const prompt = `Pregunta del usuario:\n${question}\n\n--- EXTRACTOS DEL DATA ROOM ---\n\n${contextBlock}`;
-
     // ── Similarity stats ────────────────────────────────────────
     const avgSimilarity =
       chunks.reduce((sum, c) => sum + c.similarity, 0) / chunks.length;
@@ -94,36 +80,15 @@ export async function POST(req: NextRequest) {
       section_title: c.section_title,
     }));
 
-    // ── Harvey completion ───────────────────────────────────────
-    let answer: string;
-    let modelUsed: string;
-
-    try {
-      const harvey = getHarveyGateway();
-      const completion = await harvey.completion({
-        prompt,
-        system_prompt: SYSTEM_PROMPT,
-        client_matter_id: project_id,
-      }, { family: 'rag' });
-
-      answer = completion.text;
-      modelUsed = completion.model;
-    } catch {
-      // Harvey failed — return raw chunks with fallback message
-      answer =
-        'Error al generar respuesta. Los fragmentos relevantes se muestran abajo.';
-      modelUsed = 'error';
-    }
-
     return NextResponse.json({
       success: true,
-      answer,
+      answer: 'Respuesta automática no disponible. Se muestran los fragmentos relevantes.',
       confidence: calculateConfidence(avgSimilarity),
       sources,
       metadata: {
         chunks_found: chunks.length,
         avg_similarity: Math.round(avgSimilarity * 10000) / 10000,
-        model_used: modelUsed,
+        model_used: 'none',
         duration_ms: Date.now() - startTime,
       },
     });

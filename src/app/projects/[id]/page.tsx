@@ -83,6 +83,7 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
     const [loadWarnings, setLoadWarnings] = useState<string[]>([]);
     const [loading, setLoading] = useState(true);
     const [activeTab, setActiveTab] = useState('overview');
+    const [operationError, setOperationError] = useState('');
     const [aiRunning, setAiRunning] = useState<string | null>(null);
     const [statusUpdating, setStatusUpdating] = useState<string | null>(null);
     const [skills, setSkills] = useState<DDSkill[]>([]);
@@ -243,12 +244,13 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
     };
 
     const invokeHarvey = async (processId: string, skillKey?: string) => {
+        setOperationError('');
         setAiRunning(processId);
         try {
             const proc = processes.find(p => p.id === processId);
             const skill = skillKey ? skills.find(s => s.skill_key === skillKey) : null;
 
-            await fetch('/api/harvey', {
+            const response = await fetch('/api/harvey', {
                 method: 'POST',
                 headers: authHeaders(),
                 body: JSON.stringify({
@@ -260,7 +262,11 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
                     sector: project?.target_sector,
                 }),
             });
-            await refreshTasks();
+            if (!response.ok) {
+                setOperationError((await response.json()).error || 'Generación de respuestas no disponible');
+            } else {
+                await refreshTasks();
+            }
         } catch (err) {
             console.error('Harvey invocation error:', err);
         }
@@ -420,6 +426,8 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
                     })}
                 </div>
             </div>
+
+            {operationError && <p role="alert" style={{ color: 'var(--status-error)' }}>{operationError}</p>}
 
             {/* Tabs */}
             <div className="flex gap-1 border-b" style={{ borderColor: 'var(--g-border-subtle)' }}>

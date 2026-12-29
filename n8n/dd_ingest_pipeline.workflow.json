@@ -88,76 +88,21 @@
       }
     },
     {
-      "id": "update-hash-status",
-      "name": "Update Hash & Status",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.2,
-      "position": [1570, 200],
       "parameters": {
-        "method": "PATCH",
-        "url": "={{ $env.SUPABASE_URL || 'https://mxanelzxyaklvuypuafa.supabase.co' }}/rest/v1/vdr_documents",
-        "authentication": "genericCredentialType",
-        "genericAuthType": "httpHeaderAuth",
-        "sendQuery": true,
-        "queryParameters": { "parameters": [{ "name": "id", "value": "=eq.{{ $('Compute Content Hash').first().json.document_id }}" }] },
-        "sendBody": true,
-        "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ content_hash: $('Compute Content Hash').first().json.content_hash, embedding_status: 'processing' }) }}",
-        "options": { "timeout": 15000 }
-      }
-    },
-    {
+        "respondWith": "json",
+        "responseBody": "{\"success\": false, \"error\": \"Análisis automático de documentos no disponible\"}",
+        "options": {
+          "responseCode": 503
+        }
+      },
       "id": "call-skill-executor",
-      "name": "Execute Skills",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.2,
-      "position": [1790, 200],
-      "parameters": {
-        "method": "POST",
-        "url": "={{ $env.N8N_WEBHOOK_BASE || 'https://mmenendeza.app.n8n.cloud' }}/webhook/dd-skill-executor",
-        "sendBody": true,
-        "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ project_id: $('Compute Content Hash').first().json.project_id, document_id: $('Compute Content Hash').first().json.document_id, area_code: $('Compute Content Hash').first().json.area_code, content: $('Compute Content Hash').first().json.content, skill_key: 'auto_ingest', prompt_template: 'Analiza el documento y extrae hallazgos clave para due diligence legal.', evidence_pack: { content: $('Compute Content Hash').first().json.content } }) }}",
-        "options": { "timeout": 120000 }
-      }
-    },
-    {
-      "id": "upsert-results",
-      "name": "Upsert Analysis Results",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.2,
-      "position": [2010, 200],
-      "parameters": {
-        "method": "POST",
-        "url": "={{ $env.SUPABASE_URL || 'https://mxanelzxyaklvuypuafa.supabase.co' }}/rest/v1/dd_analysis_results",
-        "authentication": "genericCredentialType",
-        "genericAuthType": "httpHeaderAuth",
-        "sendHeaders": true,
-        "headerParameters": { "parameters": [{ "name": "Prefer", "value": "resolution=merge-duplicates" }] },
-        "sendBody": true,
-        "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ project_id: $('Compute Content Hash').first().json.project_id, area: $('Compute Content Hash').first().json.area_code, report_type: 'auto_ingest', finding_key: $('Compute Content Hash').first().json.document_id + '_findings', structured_data: $json.output || {}, evidence_refs: [$('Compute Content Hash').first().json.document_id], source_skill: 'auto_ingest' }) }}",
-        "options": { "timeout": 15000 }
-      }
-    },
-    {
-      "id": "mark-done",
-      "name": "Mark Embedding Done",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.2,
-      "position": [2230, 200],
-      "parameters": {
-        "method": "PATCH",
-        "url": "={{ $env.SUPABASE_URL || 'https://mxanelzxyaklvuypuafa.supabase.co' }}/rest/v1/vdr_documents",
-        "authentication": "genericCredentialType",
-        "genericAuthType": "httpHeaderAuth",
-        "sendQuery": true,
-        "queryParameters": { "parameters": [{ "name": "id", "value": "=eq.{{ $('Compute Content Hash').first().json.document_id }}" }] },
-        "sendBody": true,
-        "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ embedding_status: 'done', last_embedded_at: new Date().toISOString() }) }}",
-        "options": { "timeout": 15000 }
-      }
+      "name": "Servicio no disponible",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1790,
+        200
+      ]
     },
     {
       "id": "skip-unchanged",
@@ -211,19 +156,16 @@
     }
   ],
   "connections": {
-    "Webhook - Ingest Pipeline": { "main": [[{ "node": "Extract Input", "type": "main", "index": 0 }]] },
-    "Extract Input": { "main": [[{ "node": "Split Documents", "type": "main", "index": 0 }]] },
-    "Split Documents": { "main": [[{ "node": "Compute Content Hash", "type": "main", "index": 0 }]] },
-    "Compute Content Hash": { "main": [[{ "node": "Check Existing Hash", "type": "main", "index": 0 }]] },
-    "Check Existing Hash": { "main": [[{ "node": "Is Changed?", "type": "main", "index": 0 }]] },
-    "Is Changed?": { "main": [[{ "node": "Update Hash & Status", "type": "main", "index": 0 }], [{ "node": "Skip Unchanged", "type": "main", "index": 0 }]] },
-    "Update Hash & Status": { "main": [[{ "node": "Execute Skills", "type": "main", "index": 0 }]] },
-    "Execute Skills": { "main": [[{ "node": "Upsert Analysis Results", "type": "main", "index": 0 }]] },
-    "Upsert Analysis Results": { "main": [[{ "node": "Mark Embedding Done", "type": "main", "index": 0 }]] },
-    "Mark Embedding Done": { "main": [[{ "node": "Collect Results", "type": "main", "index": 0 }]] },
-    "Skip Unchanged": { "main": [[{ "node": "Collect Results", "type": "main", "index": 0 }]] },
-    "Collect Results": { "main": [[{ "node": "Invalidate Report Cache", "type": "main", "index": 0 }]] },
-    "Invalidate Report Cache": { "main": [[{ "node": "Return Summary", "type": "main", "index": 0 }]] }
+    "Webhook - Ingest Pipeline": {"main": [[{"node": "Extract Input", "type": "main", "index": 0}]]},
+    "Extract Input": {"main": [[{"node": "Split Documents", "type": "main", "index": 0}]]},
+    "Split Documents": {"main": [[{"node": "Compute Content Hash", "type": "main", "index": 0}]]},
+    "Compute Content Hash": {"main": [[{"node": "Check Existing Hash", "type": "main", "index": 0}]]},
+    "Check Existing Hash": {"main": [[{"node": "Is Changed?", "type": "main", "index": 0}]]},
+    "Is Changed?": {"main": [[{"node": "Servicio no disponible", "type": "main", "index": 0}], [{"node": "Skip Unchanged", "type": "main", "index": 0}]]},
+    "Skip Unchanged": {"main": [[{"node": "Collect Results", "type": "main", "index": 0}]]},
+    "Collect Results": {"main": [[{"node": "Invalidate Report Cache", "type": "main", "index": 0}]]},
+    "Invalidate Report Cache": {"main": [[{"node": "Return Summary", "type": "main", "index": 0}]]}
   },
+  "active": false,
   "settings": { "executionOrder": "v1" }
 }

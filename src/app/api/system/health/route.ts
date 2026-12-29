@@ -48,29 +48,7 @@ export async function GET() {
     });
     const tableCounts = await Promise.all(tableCountPromises);
 
-    // 3. n8n webhook connectivity
-    let n8nStatus = { reachable: false, latency_ms: 0, error: null as string | null };
     const n8nUrl = process.env.N8N_WEBHOOK_BASE_URL;
-    if (n8nUrl) {
-      const n8nStart = Date.now();
-      try {
-        const n8nResp = await fetch(n8nUrl, {
-          method: 'GET',
-          signal: AbortSignal.timeout(5000),
-        });
-        n8nStatus = {
-          reachable: n8nResp.ok || n8nResp.status === 404 || n8nResp.status === 405,
-          latency_ms: Date.now() - n8nStart,
-          error: n8nResp.ok ? null : `HTTP ${n8nResp.status}`,
-        };
-      } catch (e) {
-        n8nStatus = {
-          reachable: false,
-          latency_ms: Date.now() - n8nStart,
-          error: e instanceof Error ? e.message : 'Connection failed',
-        };
-      }
-    }
 
     // 4. Environment variables check (masked)
     const envVars = [
@@ -78,7 +56,7 @@ export async function GET() {
       { key: 'NEXT_PUBLIC_SUPABASE_ANON_KEY', configured: !!process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY, category: 'Supabase' },
       { key: 'SUPABASE_SERVICE_ROLE_KEY', configured: !!process.env.SUPABASE_SERVICE_ROLE_KEY, category: 'Supabase' },
       { key: 'N8N_WEBHOOK_BASE_URL', configured: !!process.env.N8N_WEBHOOK_BASE_URL, category: 'n8n' },
-      { key: 'HARVEY_API_KEY', configured: !!process.env.HARVEY_API_KEY, category: 'Harvey AI' },
+      { key: 'HARVEY_API_KEY', configured: false, category: 'Harvey AI' },
     ];
 
     // 5. Tools & Skills summary
@@ -130,7 +108,7 @@ export async function GET() {
       n8n: {
         configured: !!n8nUrl,
         url: n8nUrl || null,
-        ...n8nStatus,
+        reachable: false, latency_ms: 0, error: 'Sondeo desactivado',
       },
       environment: envVars,
       api_routes: API_ROUTES,

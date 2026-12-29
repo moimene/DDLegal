@@ -36,6 +36,7 @@ interface MarcasResult {
 
 export default function MarcasPage() {
     const [projects, setProjects] = useState<DDProject[]>([]);
+    const [operationError, setOperationError] = useState('');
     const [loading, setLoading] = useState(false);
     const [execution, setExecution] = useState<DDToolExecution | null>(null);
     const [result, setResult] = useState<MarcasResult | null>(null);
@@ -61,6 +62,7 @@ export default function MarcasPage() {
     async function handleExecute() {
         if (!sociedadTarget.trim()) return;
         setLoading(true);
+        setOperationError('');
         setResult(null);
         setExecution(null);
         setLinkedProject(null);
@@ -99,6 +101,8 @@ export default function MarcasPage() {
             if (projectId) {
                 setLinkedProject(projectId);
             }
+        } else {
+            setOperationError((await resp.json()).error || 'Ejecución de herramientas no disponible');
         }
         setLoading(false);
     }
@@ -351,6 +355,8 @@ export default function MarcasPage() {
                             </p>
                         </div>
                     )}
+
+                    {operationError && <p role="alert" style={{ color: 'var(--status-error)' }}>{operationError}</p>}
 
                     {/* Results */}
                     {result && (

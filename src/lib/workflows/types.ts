@@ -21,6 +21,7 @@ export interface WorkflowExecutionRequest {
 export interface WorkflowExecutionResult {
   success: boolean;
   workflow_key: WorkflowKey;
+  manual_required?: boolean;
   report_section: string;
   findings: WorkflowFinding[];
   evidence_refs: Array<{ source_id: string; snippet?: string }>;

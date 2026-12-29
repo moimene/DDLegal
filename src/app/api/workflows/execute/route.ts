@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { executeWorkflow } from '@/lib/workflows';
+import { executeWorkflow, WorkflowUnavailableError } from '@/lib/workflows/engine';
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import { requirePermission } from '@/lib/auth/require-permission';
 
@@ -52,6 +52,6 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({
       success: false,
       error: (err as Error).message,
-    }, { status: 500 });
+    }, { status: err instanceof WorkflowUnavailableError ? 503 : 500 });
   }
 }

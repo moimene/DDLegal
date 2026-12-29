@@ -1,4 +1,5 @@
 {
+  "git": { "deploymentEnabled": { "cto/retirar-harvey-api": false } },
   "crons": [
     {
       "path": "/api/cron/audit-sync",

@@ -70,18 +70,7 @@ type HealthResponse = (GatewayHealth | { status: 'down'; error: string }) & {
 // ---------------------------------------------------------------------------
 
 export async function GET() {
-  // 1. Existing gateway health check
-  let health: GatewayHealth | { status: 'down'; error: string };
-  let httpStatus: number;
-
-  try {
-    const gateway = getHarveyGateway();
-    health = gateway.getHealth();
-    httpStatus = health.status === 'down' ? 503 : 200;
-  } catch {
-    health = { status: 'down', error: 'Gateway not initialized' };
-    httpStatus = 503;
-  }
+  const health = getHarveyGateway().getHealth();
 
   // 2. Real-time SLO metrics from dd_gateway_telemetry
   let slo: { last_hour: SloMetrics; last_24h: SloMetrics } | null = null;
@@ -123,5 +112,5 @@ export async function GET() {
   }
 
   const response: HealthResponse = { ...health, slo, thresholds };
-  return NextResponse.json(response, { status: httpStatus });
+  return NextResponse.json(response, { status: 503 });
 }
