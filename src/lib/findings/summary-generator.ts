@@ -1,20 +1,6 @@
-/**
- * Finding Summary Generator
- *
- * Generates synthetic summaries (~200 chars) for findings using Harvey AI.
- * Used during finding creation and batch processing.
- */
-
-import { getHarveyGateway } from '@/lib/harvey/factory';
 import { supabaseAdmin } from '@/lib/supabase-admin';
 
 const SUMMARY_MAX_CHARS = 200;
-
-const SUMMARY_SYSTEM_PROMPT = `Eres un abogado experto en Due Diligence legal.
-Tu tarea es generar un resumen ejecutivo de un hallazgo (finding) en español.
-El resumen debe ser conciso, profesional y capturar la esencia del riesgo identificado.
-Máximo ${SUMMARY_MAX_CHARS} caracteres. No uses comillas ni puntos suspensivos al final.
-Escribe en tercera persona y tiempo presente.`;
 
 export interface FindingSummaryInput {
   title: string;
@@ -27,84 +13,12 @@ export interface FindingSummaryInput {
   evidence_snippets?: string[];
 }
 
-/**
- * Generate a summary for a single finding using Harvey AI.
- */
 export async function generateFindingSummary(
   input: FindingSummaryInput
 ): Promise<string> {
-  const gateway = getHarveyGateway();
-
-  const prompt = buildSummaryPrompt(input);
-
-  try {
-    const response = await gateway.completion(
-      {
-        prompt,
-        system_prompt: SUMMARY_SYSTEM_PROMPT,
-      },
-      { family: 'completion' }
-    );
-
-    // Truncate to max chars and clean up
-    let summary = (response.text || '').trim();
-    if (summary.length > SUMMARY_MAX_CHARS) {
-      summary = summary.slice(0, SUMMARY_MAX_CHARS - 3).trim() + '...';
-    }
-
-    return summary;
-  } catch (error) {
-    console.error('[SummaryGenerator] Harvey error:', error);
-    // Fallback: generate a basic summary from title
-    return generateFallbackSummary(input);
-  }
+  return generateFallbackSummary(input);
 }
 
-/**
- * Build the prompt for Harvey to generate the summary.
- */
-function buildSummaryPrompt(input: FindingSummaryInput): string {
-  const parts: string[] = [
-    `Genera un resumen ejecutivo (máximo ${SUMMARY_MAX_CHARS} caracteres) del siguiente hallazgo de Due Diligence:`,
-    '',
-    `**Título:** ${input.title}`,
-    `**Área:** ${input.area_code}`,
-    `**Severidad:** ${input.severity}`,
-  ];
-
-  if (input.probability) {
-    parts.push(`**Probabilidad:** ${input.probability}`);
-  }
-
-  if (input.timing) {
-    parts.push(`**Timing:** ${input.timing}`);
-  }
-
-  if (input.description) {
-    parts.push(`**Descripción:** ${input.description}`);
-  }
-
-  if (input.mitigation) {
-    parts.push(`**Mitigación sugerida:** ${input.mitigation}`);
-  }
-
-  if (input.evidence_snippets && input.evidence_snippets.length > 0) {
-    parts.push('');
-    parts.push('**Extractos de evidencia:**');
-    input.evidence_snippets.slice(0, 3).forEach((snippet, i) => {
-      parts.push(`${i + 1}. "${snippet.slice(0, 200)}..."`);
-    });
-  }
-
-  parts.push('');
-  parts.push('Resumen ejecutivo:');
-
-  return parts.join('\n');
-}
-
-/**
- * Generate a basic fallback summary when Harvey is unavailable.
- */
 function generateFallbackSummary(input: FindingSummaryInput): string {
   const severityMap: Record<string, string> = {
     critical: 'crítico',
@@ -185,9 +99,6 @@ export async function batchGenerateSummaries(
       console.error(`[SummaryGenerator] Error generating summary for ${finding.id}:`, err);
       errors++;
     }
-
-    // Small delay to avoid rate limiting
-    await new Promise(r => setTimeout(r, 200));
   }
 
   return { generated, errors };

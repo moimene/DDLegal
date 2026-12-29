@@ -11,7 +11,6 @@
  */
 
 import { supabaseAdmin } from '@/lib/supabase-admin';
-import { getHarveyGateway } from '@/lib/harvey/factory';
 import type { WorkerRunState, WorkerConfig, CoverageSnapshot } from './worker-controller';
 
 // ============================================================================
@@ -109,12 +108,12 @@ const AREA_NAMES: Record<string, string> = {
  *
  * 1. Get all findings for the project
  * 2. Group by area and calculate statistics
- * 3. Generate area conclusions (with AI assistance)
+ * 3. Generate area conclusions
  * 4. Compute deal risk score
  * 5. Persist conclusions
  */
 export async function runConcludePhase(
-  state: WorkerRunState,
+  _state: WorkerRunState,
   config: WorkerConfig
 ): Promise<PhaseResult> {
   const startTime = Date.now();
@@ -132,28 +131,13 @@ export async function runConcludePhase(
 
     // Generate conclusions for each area
     let conclusionsGenerated = 0;
-    let aiCallsMade = 0;
-    const remainingBudget = config.aiBudgetPerCycle - state.aiBudgetUsed;
-
     for (const [areaCode, areaFindings] of Object.entries(findingsByArea)) {
-      // Check AI budget
-      if (aiCallsMade >= remainingBudget) {
-        console.log('[conclude-phase] AI budget exhausted');
-        break;
-      }
-
       try {
-        const conclusion = await generateAreaConclusion(
-          config.projectId,
-          areaCode,
-          areaFindings,
-          aiCallsMade < remainingBudget
-        );
+        const conclusion = generateAreaConclusion(areaCode, areaFindings);
 
         if (conclusion) {
           await persistAreaConclusion(config.projectId, conclusion);
           conclusionsGenerated++;
-          if (conclusion.narrative) aiCallsMade++;
         }
       } catch (error) {
         console.error(`[conclude-phase] Error generating conclusion for ${areaCode}:`, error);
@@ -172,7 +156,7 @@ export async function runConcludePhase(
       findingsCreated: 0,
       findingsUpdated: 0,
       conclusionsGenerated,
-      aiCallsMade,
+      aiCallsMade: 0,
       durationMs: Date.now() - startTime,
       coverageSnapshot: coverage,
     };
@@ -252,12 +236,10 @@ function groupFindingsByArea(
 /**
  * Generate conclusion for a single area.
  */
-async function generateAreaConclusion(
-  projectId: string,
+function generateAreaConclusion(
   areaCode: string,
-  findings: FindingForConclusion[],
-  useAi: boolean
-): Promise<AreaConclusion | null> {
+  findings: FindingForConclusion[]
+): AreaConclusion {
   // Calculate statistics
   const stats = calculateAreaStats(findings);
 
@@ -274,13 +256,7 @@ async function generateAreaConclusion(
   // Generate recommendations
   const recommendations = generateRecommendations(findings, patterns);
 
-  // Generate narrative (with AI if available)
-  let narrative = '';
-  if (useAi && findings.length > 0) {
-    narrative = await generateNarrativeWithAI(areaCode, findings, stats, keyFindings);
-  } else {
-    narrative = generateNarrativeTemplate(areaCode, stats, keyFindings);
-  }
+  const narrative = generateNarrativeTemplate(areaCode, stats, keyFindings);
 
   return {
     areaCode,
@@ -506,52 +482,6 @@ function generateRecommendations(
 // Narrative Generation
 // ============================================================================
 
-/**
- * Generate narrative with Harvey AI.
- */
-async function generateNarrativeWithAI(
-  areaCode: string,
-  findings: FindingForConclusion[],
-  stats: AreaStats,
-  keyFindings: KeyFinding[]
-): Promise<string> {
-  const areaName = AREA_NAMES[areaCode] || areaCode;
-
-  const prompt = `Genera una conclusión ejecutiva en español para el área de ${areaName} de un informe de Due Diligence legal.
-
-Estadísticas del área:
-- Total de hallazgos: ${stats.total}
-- Críticos: ${stats.critical}
-- Altos: ${stats.high}
-- Medios: ${stats.medium}
-- Bajos: ${stats.low}
-- Deal breakers: ${stats.dealBreakers}
-- Exposición económica total: ${stats.economicExposure.toLocaleString('es-ES')} EUR
-
-Principales hallazgos:
-${keyFindings.map(f => `- ${f.title} (${f.severity}${f.economicImpact ? `, ${f.economicImpact.toLocaleString('es-ES')} EUR` : ''})`).join('\n')}
-
-Genera un párrafo de 3-5 frases que:
-1. Resuma el estado general del área
-2. Destaque los riesgos más significativos
-3. Indique el nivel de atención requerido
-
-Responde SOLO con el párrafo de conclusión, sin encabezados ni formato adicional.`;
-
-  try {
-    const gateway = getHarveyGateway();
-    const response = await gateway.completion({ prompt });
-
-    return response.text || generateNarrativeTemplate(areaCode, stats, keyFindings);
-  } catch (error) {
-    console.error('[conclude-phase] AI narrative generation failed:', error);
-    return generateNarrativeTemplate(areaCode, stats, keyFindings);
-  }
-}
-
-/**
- * Generate template-based narrative (fallback).
- */
 function generateNarrativeTemplate(
   areaCode: string,
   stats: AreaStats,

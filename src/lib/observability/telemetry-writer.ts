@@ -29,7 +29,7 @@ export async function flushTelemetry(): Promise<void> {
     duration_ms: entry.duration_ms,
     retries: entry.retries,
     client_matter_id: entry.client_matter_id || null,
-    feature_flag: process.env.HARVEY_FEATURE_FLAG || 'gateway',
+    feature_flag: 'gateway',
     error_message: entry.status_code >= 400 ? `HTTP ${entry.status_code}` : null,
   }));
 

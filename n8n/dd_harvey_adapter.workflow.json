@@ -1,14 +1,8 @@
 {
     "name": "DD Legal PMO — Harvey Adapter",
     "id": "DmzihumZOZZJmDpX",
-    "notes": "Based on TerasSecondBrain legal_harvey_adapter. Adapted for DD Legal PMO with DD-specific prompt enrichment.",
-    "webhook_path": "dd-harvey-invoke",
-    "harvey_endpoint": "eu.api.harvey.ai/api/v1/completion",
-    "required_n8n_vars": [
-        "HARVEY_TOKEN",
-        "HARVEY_ENDPOINT_V1"
-    ],
-    "flow": "Webhook → Prepare DD Harvey Request (Code) → Call Harvey API (HTTP) → Format DD Response (Code)",
+    "notes": "Adaptador retirado. Generación de respuestas con Harvey no disponible.",
+    "flow": "Webhook → Error 503",
     "input_schema": {
         "prompt": "string (required) — The Harvey prompt from dd_processes",
         "project_id": "string — DD project UUID",
@@ -17,14 +11,8 @@
         "sector": "string — Target sector"
     },
     "output_schema": {
-        "status": "ok | error",
-        "output": {
-            "summary": "string",
-            "findings": "[{area, finding, severity, impact, recommendation, citation}]",
-            "contingencies": "[{title, severity, probability, estimated_amount_eur, recommendation}]",
-            "documents_identified": "string[]",
-            "next_steps": "string[]",
-            "disclaimer": "string"
-        }
-    }
+        "success": false,
+        "error": "Generación de respuestas con Harvey no disponible"
+    },
+    "active": false
 }

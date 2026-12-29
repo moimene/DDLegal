@@ -1,17 +1,3 @@
-/**
- * Normalize Phase — Worker Architecture v1.0
- *
- * Responsibility: Transform VDR documents into structured facts.
- *
- * Pipeline:
- * 1. CLASSIFY: document_type, area_codes, jurisdiction, language
- * 2. EXTRACT: parties, dates, amounts, clauses, obligations
- * 3. NORMALIZE: entity linking, ISO dates, currency normalization
- * 4. COMPILE FACTS: dd_document_facts (UPSERT)
- *
- * Uses content_hash as cache key to skip re-extraction.
- */
-
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import { extractDocumentFacts } from './fact-extractor';
 import { classifyDocument } from './document-classifier';
@@ -54,8 +40,7 @@ interface NormalizationResult {
  * Process documents from the work queue:
  * 1. For each unique document in work queue
  * 2. Classify document (fast path)
- * 3. Extract structured facts via Harvey AI
- * 4. Store in dd_document_facts
+ * 3. Read matching historical facts
  */
 export async function runNormalizePhase(
   state: WorkerRunState,
@@ -64,14 +49,9 @@ export async function runNormalizePhase(
   const startTime = Date.now();
 
   // Get unique documents from work queue
-  const uniqueDocIds = Array.from(new Set(state.workQueue.map(w => w.document_id)));
-
-  // Limit to AI budget
-  const remainingBudget = config.aiBudgetPerCycle - state.aiBudgetUsed;
-  const docsToProcess = uniqueDocIds.slice(0, Math.min(uniqueDocIds.length, remainingBudget));
+  const docsToProcess = Array.from(new Set(state.workQueue.map(w => w.document_id)));
 
   let docsNormalized = 0;
-  let aiCallsMade = 0;
   let itemsError = 0;
 
   // Process each document
@@ -81,9 +61,6 @@ export async function runNormalizePhase(
 
       if (result.success) {
         docsNormalized++;
-        if (!result.cached) {
-          aiCallsMade++;
-        }
 
         // Update work queue items for this document
         await updateWorkQueueStatus(state.runId, documentId, 'done');
@@ -107,7 +84,7 @@ export async function runNormalizePhase(
     findingsCreated: 0,
     findingsUpdated: 0,
     conclusionsGenerated: 0,
-    aiCallsMade,
+    aiCallsMade: 0,
     durationMs: Date.now() - startTime,
   };
 }
@@ -118,45 +95,25 @@ export async function runNormalizePhase(
 
 /**
  * Normalize a single document:
- * 1. Classify (fast path, no AI if patterns match)
- * 2. Extract facts (AI call to Harvey)
- * 3. Store in dd_document_facts
+ * Read cached facts without modifying their historical classification.
  */
 async function normalizeDocument(
   documentId: string,
   projectId: string
 ): Promise<NormalizationResult> {
   try {
-    // Step 1: Fast classification (pattern-based, no AI fallback to save budget)
     const classification = await classifyDocument(documentId, { useAiFallback: false });
 
-    // Step 2: Full fact extraction (uses AI)
-    const extraction = await extractDocumentFacts(documentId, projectId, {
-      forceReExtract: false, // Use cache if available
-    });
+    const extraction = await extractDocumentFacts(documentId, projectId);
 
-    // Step 3: Merge classification into facts if extraction was from cache
-    if (extraction.cached && classification.confidence > 0.7) {
-      // Update facts with better classification if we have high confidence
-      await supabaseAdmin
-        .from('dd_document_facts')
-        .update({
-          document_type: classification.document_type,
-          area_codes: classification.area_codes,
-          jurisdiction: classification.jurisdiction,
-          language: classification.language,
-        })
-        .eq('id', extraction.factId);
-    }
-
-    // Step 4: Create pending FO status entries for this document
+    // Create pending FO status entries for this document
     await createPendingFOStatuses(documentId, projectId, classification.area_codes);
 
     return {
       documentId,
       success: true,
       cached: extraction.cached,
-      aiCalls: extraction.cached ? 0 : 1,
+      aiCalls: 0,
     };
   } catch (error) {
     console.error(`[normalize-phase] Failed to normalize ${documentId}:`, error);

@@ -6,7 +6,7 @@ import {
   hasDDReportsColumns,
 } from '@/lib/reports/schema-compat';
 import { emitWarRoomNotification } from '@/lib/war-room/notifications';
-import { executeWorkflow } from './engine';
+import { executeWorkflow, WorkflowUnavailableError } from './engine';
 import { advancePhase } from './phase-engine';
 import type {
   NegotiationActionType,
@@ -760,6 +760,11 @@ export async function runWorkflowInstance(
       phase: instance.current_phase,
     });
 
+    // Manual phases must not advance or archive an empty automatic report.
+    if (execution.manual_required) {
+      return { success: true, instance, execution, message: execution.report_section };
+    }
+
     const dodChecks = buildAutoDodChecks(phaseDef, execution.success);
     const phaseResults: Record<string, unknown> = {
       report_section: execution.report_section,
@@ -842,6 +847,9 @@ export async function runWorkflowInstance(
       },
     };
   } catch (err) {
+    if (err instanceof WorkflowUnavailableError) {
+      return { success: false, code: 'execution_error', message: err.message, instance };
+    }
     const loopCounters = await appendWorkflowLoopEntry(instance.id, {
       phase: phaseDef.phase,
       status: 'execution_error',

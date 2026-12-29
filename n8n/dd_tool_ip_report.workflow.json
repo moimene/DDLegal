@@ -26,61 +26,26 @@
     },
     {
       "parameters": {
-        "url": "={{ $env.HARVEY_ENDPOINT_V1 || 'https://eu.api.harvey.ai/api/v1/completion' }}",
-        "authentication": "genericCredentialType",
-        "genericAuthType": "httpHeaderAuth",
-        "sendBody": true,
-        "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ model: 'default', system_prompt: $json.system_prompt, user_prompt: $json.user_prompt, temperature: 0.2 }) }}",
-        "options": { "timeout": 120000 }
+        "respondWith": "json",
+        "responseBody": "{\"success\": false, \"error\": \"Generación del informe de propiedad intelectual no disponible\"}",
+        "options": {
+          "responseCode": 503
+        }
       },
       "id": "harvey-api-ip",
-      "name": "Call Harvey API",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.2,
-      "position": [690, 300],
-      "credentials": {
-        "httpHeaderAuth": {
-          "id": "harvey-token",
-          "name": "Harvey API Token"
-        }
-      }
-    },
-    {
-      "parameters": {
-        "jsCode": "const harveyResponse = $input.first().json;\nconst prevData = $('Prepare IP Prompt').first().json;\n\nconst output = {\n  report_id: prevData.report_id,\n  request_id: prevData.request_id,\n  output: {\n    raw_response: harveyResponse.text || harveyResponse.completion || JSON.stringify(harveyResponse),\n    model_used: harveyResponse.model || 'harvey-default',\n    generated_at: new Date().toISOString(),\n    evidence_pack_version: '1.1',\n    sections: {\n      titular: 'See raw_response',\n      matriz_marcas: 'See raw_response',\n      diagnostico: 'See raw_response',\n      recomendaciones: 'See raw_response'\n    }\n  },\n  status: 'ok'\n};\n\nreturn [{ json: output }];"
-      },
-      "id": "format-ip-response",
-      "name": "Format IP Response",
-      "type": "n8n-nodes-base.code",
-      "typeVersion": 2,
-      "position": [910, 300]
-    },
-    {
-      "parameters": {
-        "respondWith": "json",
-        "responseBody": "={{ JSON.stringify($json) }}"
-      },
-      "id": "respond-ip",
-      "name": "Respond to Webhook",
+      "name": "Servicio no disponible",
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1.1,
-      "position": [1130, 300]
+      "position": [
+        690,
+        300
+      ]
     }
   ],
   "connections": {
-    "Webhook - IP Report": {
-      "main": [[{ "node": "Prepare IP Prompt", "type": "main", "index": 0 }]]
-    },
-    "Prepare IP Prompt": {
-      "main": [[{ "node": "Call Harvey API", "type": "main", "index": 0 }]]
-    },
-    "Call Harvey API": {
-      "main": [[{ "node": "Format IP Response", "type": "main", "index": 0 }]]
-    },
-    "Format IP Response": {
-      "main": [[{ "node": "Respond to Webhook", "type": "main", "index": 0 }]]
-    }
+    "Webhook - IP Report": {"main": [[{"node": "Prepare IP Prompt", "type": "main", "index": 0}]]},
+    "Prepare IP Prompt": {"main": [[{"node": "Servicio no disponible", "type": "main", "index": 0}]]}
   },
+  "active": false,
   "settings": { "executionOrder": "v1" }
 }

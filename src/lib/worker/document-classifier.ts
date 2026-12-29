@@ -1,18 +1,4 @@
-/**
- * Document Classifier Service — Worker Architecture v1.0
- *
- * Fast, lightweight document classification using pattern matching
- * and optional AI fallback for complex cases.
- *
- * Part of NORMALIZE phase Step 1: CLASSIFY
- *
- * This is a fast path that runs before full extraction:
- * 1. Pattern-based classification (no AI call)
- * 2. AI fallback only when patterns don't match
- */
-
 import { supabaseAdmin } from '@/lib/supabase-admin';
-import { getHarveyGateway } from '@/lib/harvey';
 
 // ============================================================================
 // Types
@@ -492,14 +478,11 @@ const LANGUAGE_PATTERNS: Array<{ patterns: RegExp[]; language: string }> = [
 
 /**
  * Classifies a VDR document using pattern matching (fast path).
- * Falls back to AI classification only if patterns don't match.
  */
 export async function classifyDocument(
   documentId: string,
-  options: { useAiFallback?: boolean } = {}
+  _options: { useAiFallback?: boolean } = {}
 ): Promise<ClassificationResult> {
-  const { useAiFallback = true } = options;
-
   // 1. Fetch document metadata and initial content
   const { data: doc, error: docError } = await supabaseAdmin
     .from('vdr_documents')
@@ -535,20 +518,6 @@ export async function classifyDocument(
     };
   }
 
-  // 4. AI fallback if patterns don't match confidently
-  if (useAiFallback) {
-    try {
-      const aiResult = await classifyWithAI(textContent.slice(0, 10000), doc.name);
-      return {
-        ...aiResult,
-        method: 'ai',
-      };
-    } catch (error) {
-      console.error('[document-classifier] AI classification failed:', error);
-    }
-  }
-
-  // 5. Return pattern result even with low confidence, or default
   return patternResult.document_type !== 'otro'
     ? { ...patternResult, method: 'fallback' }
     : {
@@ -665,100 +634,4 @@ function detectLanguage(content: string): string {
   }
 
   return maxLang;
-}
-
-// ============================================================================
-// AI-Based Classification
-// ============================================================================
-
-const CLASSIFICATION_PROMPT = `Classify this legal document:
-
-Document name: {filename}
-Content excerpt:
-{content}
-
-Return ONLY a JSON object:
-{
-  "document_type": "contrato_material|contrato_menor|acta_junta|escritura_constitucion|certificado_registro|informe_fiscal|nomina|convenio_colectivo|patente|marca|licencia|poliza_seguro|permiso_administrativo|resolucion_judicial|cuentas_anuales|informe_auditoria|certificado_rm|einf|politica_retributiva|demanda|informe_compliance|programa_compliance|licencia_actividad|subvencion|fdi_screening|plan_igualdad|ere_erte|otro",
-  "document_subtype": "more specific type or null",
-  "area_codes": ["MERC"|"CONT"|"FISC"|"LAB"|"PI"|"LIT"|"ADM"],
-  "jurisdiction": "ES|UE|UK|US|otro|null",
-  "language": "es|en|de|fr|it|pt",
-  "confidence": 0.0-1.0
-}`;
-
-async function classifyWithAI(
-  content: string,
-  filename: string
-): Promise<Omit<ClassificationResult, 'method'>> {
-  const gateway = getHarveyGateway();
-
-  const prompt = CLASSIFICATION_PROMPT
-    .replace('{filename}', filename)
-    .replace('{content}', content.slice(0, 8000));
-
-  const response = await gateway.completion({
-    prompt,
-    system_prompt: 'You are a legal document classifier. Return only valid JSON.',
-  });
-
-  // Parse response
-  let jsonText = response.text.trim();
-  if (jsonText.startsWith('```')) {
-    jsonText = jsonText.replace(/```json?\n?/g, '').replace(/```$/g, '');
-  }
-
-  const parsed = JSON.parse(jsonText.trim());
-
-  return {
-    document_type: validateDocType(parsed.document_type),
-    document_subtype: typeof parsed.document_subtype === 'string' ? parsed.document_subtype : null,
-    area_codes: validateAreaCodesArray(parsed.area_codes),
-    jurisdiction: validateJuris(parsed.jurisdiction),
-    language: typeof parsed.language === 'string' ? parsed.language : 'es',
-    confidence: typeof parsed.confidence === 'number' ? parsed.confidence : 0.7,
-  };
-}
-
-// ============================================================================
-// Validation Helpers
-// ============================================================================
-
-const VALID_DOC_TYPES: DocumentType[] = [
-  'contrato_material', 'contrato_menor', 'acta_junta', 'escritura_constitucion',
-  'certificado_registro', 'informe_fiscal', 'nomina', 'convenio_colectivo',
-  'patente', 'marca', 'licencia', 'poliza_seguro', 'permiso_administrativo',
-  'resolucion_judicial',
-  // CA types
-  'cuentas_anuales', 'informe_auditoria', 'certificado_rm', 'einf', 'politica_retributiva',
-  // LIT types
-  'demanda', 'informe_compliance', 'programa_compliance',
-  // ADM types
-  'licencia_actividad', 'subvencion', 'fdi_screening',
-  // LAB types
-  'plan_igualdad', 'ere_erte',
-  'otro'
-];
-
-function validateDocType(value: unknown): DocumentType {
-  if (typeof value === 'string' && VALID_DOC_TYPES.includes(value as DocumentType)) {
-    return value as DocumentType;
-  }
-  return 'otro';
-}
-
-const VALID_AREA_CODES: AreaCode[] = ['MERC', 'CONT', 'FISC', 'LAB', 'PI', 'LIT', 'ADM'];
-
-function validateAreaCodesArray(value: unknown): AreaCode[] {
-  if (!Array.isArray(value)) return [];
-  return value.filter(v => typeof v === 'string' && VALID_AREA_CODES.includes(v as AreaCode)) as AreaCode[];
-}
-
-const VALID_JURISDICTIONS: Jurisdiction[] = ['ES', 'UE', 'UK', 'US', 'otro'];
-
-function validateJuris(value: unknown): Jurisdiction | null {
-  if (typeof value === 'string' && VALID_JURISDICTIONS.includes(value as Jurisdiction)) {
-    return value as Jurisdiction;
-  }
-  return null;
 }

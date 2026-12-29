@@ -174,6 +174,7 @@ export default function IPRadarPage() {
     const [requestData, setRequestData] = useState<IPRequestData | null>(null);
     const [snapshot, setSnapshot] = useState<IPSnapshotData | null>(null);
     const [marcas, setMarcas] = useState<IPMarcaData[]>([]);
+    const [operationError, setOperationError] = useState('');
     const [pipelineRunning, setPipelineRunning] = useState(false);
 
     // Form state
@@ -226,6 +227,7 @@ export default function IPRadarPage() {
     const runPipeline = async () => {
         if (!titularInput.trim()) return;
         setLoading(true);
+        setOperationError('');
         setPipelineRunning(true);
         setRequestData(null);
         setSnapshot(null);
@@ -322,6 +324,8 @@ export default function IPRadarPage() {
 
             if (reportResp.ok) {
                 setRequestData(prev => prev ? { ...prev, pipeline_step: 'report_generated', status: 'done' } : prev);
+            } else {
+                setOperationError((await reportResp.json()).error || 'Generación del informe de propiedad intelectual no disponible');
             }
 
             setPipelineRunning(false);
@@ -462,6 +466,8 @@ export default function IPRadarPage() {
                         )}
                     </button>
                 </div>
+
+                {operationError && <p role="alert" style={{ color: 'var(--status-error)' }}>{operationError}</p>}
 
                 {/* Pipeline Tracker */}
                 {requestData && (

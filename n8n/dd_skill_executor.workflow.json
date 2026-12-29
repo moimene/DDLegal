@@ -36,64 +36,27 @@
     },
     {
       "parameters": {
-        "url": "={{ $env.HARVEY_ENDPOINT_V1 || 'https://eu.api.harvey.ai/api/v1/completion' }}",
-        "authentication": "genericCredentialType",
-        "genericAuthType": "httpHeaderAuth",
-        "sendBody": true,
-        "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ model: 'default', system_prompt: $json.system_prompt, user_prompt: $json.user_prompt, temperature: 0.2 }) }}",
-        "options": { "timeout": 120000 }
+        "respondWith": "json",
+        "responseBody": "{\"success\": false, \"error\": \"Ejecución de skills no disponible\"}",
+        "options": {
+          "responseCode": 503
+        }
       },
       "id": "harvey-api-skill",
-      "name": "Call Harvey API",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.2,
-      "position": [910, 300],
-      "credentials": {
-        "httpHeaderAuth": {
-          "id": "harvey-token",
-          "name": "Harvey API Token"
-        }
-      }
-    },
-    {
-      "parameters": {
-        "jsCode": "const harveyResponse = $input.first().json;\nconst prevData = $('Prepare Skill Prompt').first().json;\nconst outputSchema = prevData.output_schema || {};\nconst rawResponse = harveyResponse.text || harveyResponse.completion || JSON.stringify(harveyResponse);\n\n// Basic schema validation\nconst requiredKeys = Object.keys(outputSchema);\nconst warnings = [];\nfor (const key of requiredKeys) {\n  if (!rawResponse.toLowerCase().includes(key.toLowerCase())) {\n    warnings.push(`Missing expected section: ${key}`);\n  }\n}\n\nreturn [{\n  json: {\n    report_id: prevData.report_id,\n    request_id: prevData.request_id,\n    skill_key: prevData.skill_key,\n    output: {\n      raw_response: rawResponse,\n      model_used: harveyResponse.model || 'harvey-default',\n      generated_at: new Date().toISOString()\n    },\n    validation: {\n      schema_warnings: warnings,\n      passed: warnings.length === 0\n    },\n    status: 'ok'\n  }\n}];"
-      },
-      "id": "validate-schema",
-      "name": "Validate Output Schema",
-      "type": "n8n-nodes-base.code",
-      "typeVersion": 2,
-      "position": [1130, 300]
-    },
-    {
-      "parameters": {
-        "respondWith": "json",
-        "responseBody": "={{ JSON.stringify($json) }}"
-      },
-      "id": "respond-skill",
-      "name": "Respond to Webhook",
+      "name": "Servicio no disponible",
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1.1,
-      "position": [1350, 300]
+      "position": [
+        910,
+        300
+      ]
     }
   ],
   "connections": {
-    "Webhook - Skill Executor": {
-      "main": [[{ "node": "Extract Skill Config", "type": "main", "index": 0 }]]
-    },
-    "Extract Skill Config": {
-      "main": [[{ "node": "Prepare Skill Prompt", "type": "main", "index": 0 }]]
-    },
-    "Prepare Skill Prompt": {
-      "main": [[{ "node": "Call Harvey API", "type": "main", "index": 0 }]]
-    },
-    "Call Harvey API": {
-      "main": [[{ "node": "Validate Output Schema", "type": "main", "index": 0 }]]
-    },
-    "Validate Output Schema": {
-      "main": [[{ "node": "Respond to Webhook", "type": "main", "index": 0 }]]
-    }
+    "Webhook - Skill Executor": {"main": [[{"node": "Extract Skill Config", "type": "main", "index": 0}]]},
+    "Extract Skill Config": {"main": [[{"node": "Prepare Skill Prompt", "type": "main", "index": 0}]]},
+    "Prepare Skill Prompt": {"main": [[{"node": "Servicio no disponible", "type": "main", "index": 0}]]}
   },
+  "active": false,
   "settings": { "executionOrder": "v1" }
 }

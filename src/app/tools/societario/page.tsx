@@ -27,6 +27,7 @@ export default function SocietarioPage() {
     const [evidenceOpen, setEvidenceOpen] = useState(false);
     const [linkModalOpen, setLinkModalOpen] = useState(false);
     const [linkedProject, setLinkedProject] = useState<string | null>(null);
+    const [operationError, setOperationError] = useState('');
     const [pipelineRunning, setPipelineRunning] = useState(false);
 
     // Form state
@@ -82,6 +83,7 @@ export default function SocietarioPage() {
     async function runPipeline() {
         if (!sociedadTarget.trim()) return;
         setLoading(true);
+        setOperationError('');
         setPipelineRunning(true);
         setRequestData(null);
         setSnapshot(null);
@@ -154,11 +156,15 @@ export default function SocietarioPage() {
                     });
 
                     // Step 5: Generate report
-                    await fetch('/api/societario/report', {
+                    const response = await fetch('/api/societario/report', {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
                         body: JSON.stringify({ request_id: requestId }),
                     });
+                    if (!response.ok) {
+                        setPipelineRunning(false);
+                        setOperationError((await response.json()).error || 'Generación del informe societario no disponible');
+                    }
                 }
             }
 
@@ -178,6 +184,7 @@ export default function SocietarioPage() {
     async function handleCandidateResolved(sociedadId: string) {
         if (!requestData) return;
         setLoading(true);
+        setOperationError('');
         setPipelineRunning(true);
 
         try {
@@ -201,11 +208,15 @@ export default function SocietarioPage() {
                 body: JSON.stringify({ request_id: requestData.id }),
             });
 
-            await fetch('/api/societario/report', {
+            const response = await fetch('/api/societario/report', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ request_id: requestData.id }),
             });
+            if (!response.ok) {
+                setPipelineRunning(false);
+                setOperationError((await response.json()).error || 'Generación del informe societario no disponible');
+            }
 
             await pollRequest(requestData.id);
         } catch (error) {
@@ -249,6 +260,8 @@ export default function SocietarioPage() {
                     </div>
                 </div>
             </div>
+
+            {operationError && <p role="alert" style={{ color: 'var(--status-error)' }}>{operationError}</p>}
 
             {/* Pipeline Tracker */}
             {requestData && (
